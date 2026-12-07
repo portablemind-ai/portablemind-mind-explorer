@@ -1,0 +1,49 @@
+<!doctype html><html><body style="margin:0;background:#888">
+<iframe id="f" src="explorer.html" sandbox="allow-scripts" style="width:980px;height:900px;border:0;background:transparent"></iframe>
+<script>
+var theme = new URLSearchParams(location.search).get('theme') || 'light';
+var refuseMessage = new URLSearchParams(location.search).get('pm') === '1';
+var types = ['decision','fact','preference','learning','context','solution'];
+var tagsPool = ['arch','db','ui','pricing','security','process','onboarding','<img src=x onerror=alert(1)>'];
+var mem = [];
+for (var i = 1; i <= 30; i++) mem.push({ id: i, title: (i === 7 ? '<script>alert(1)<\/script> XSS probe title' : 'Memory number ' + i + ' about ' + tagsPool[i % 6]), description: null,
+  content: 'Body text for memory ' + i + '. ' + 'Lorem ipsum dolor sit amet. '.repeat(i % 4 + 1), type: types[i % 6], importance: Math.round(((i * 37) % 100) / 100 * 100) / 100,
+  tags: [tagsPool[i % 8], tagsPool[(i + 3) % 6]], created_at: '2026-11-' + String(i % 28 + 1).padStart(2,'0') + 'T10:00:00Z', access_count: i % 5, private: false,
+  origin: i % 3 ? 'saved' : 'extracted', via: i % 3 ? 'api' : 'extraction', source: { conversation_id: i % 3 ? null : 100 + i, agent_id: null, entity: null }, workspace_row: i % 5 === 0 });
+var edges = [];
+for (var j = 1; j <= 30; j++) { if (j % 2) edges.push({ id: j, source: j, target: (j * 7) % 30 + 1, type: ['related_to','depends_on','supersedes','references'][j % 4], strength: (j % 10) / 10 }); }
+edges = edges.filter(function (e) { return e.source !== e.target; });
+var overview = { mode: 'overview', title: 'Workspace memory', filters: {}, sampled: 30, sample_capped: false,
+  type_counts: { decision: 5, fact: 5, preference: 5, learning: 5, context: 5, solution: 5 },
+  top_tags: [{ tag: 'db', count: 8 }, { tag: 'ui', count: 6 }, { tag: '<b>x</b>', count: 2 }],
+  minds: [{ id: 1, name: 'product-mind', is_default: true, memory_count: 20 }], memories: mem, edges: edges,
+  summary: 'overview', portablemind: { open_url: 'https://app.example.test/app/v/mind_explorer/card?open=abc' } };
+window.log = [];
+var f = document.getElementById('f');
+function send(m) { f.contentWindow.postMessage(Object.assign({ jsonrpc: '2.0' }, m), '*'); }
+window.addEventListener('message', function (ev) {
+  var m = ev.data; if (!m || m.jsonrpc !== '2.0') return;
+  window.log.push(m.method || ('reply ' + m.id));
+  if (m.method === 'ui/initialize') send({ id: m.id, result: { hostContext: { theme: theme } } });
+  else if (m.method === 'ui/notifications/initialized') send({ method: 'ui/notifications/tool-result', params: { structuredContent: overview } });
+  else if (m.method === 'tools/call') {
+    var n = m.params.name, a = m.params.arguments, sc;
+    if (n === 'mind_explorer_detail') {
+      var focus = mem.filter(function (x) { return x.id === a.id; })[0];
+      var es = edges.filter(function (e) { return e.source === a.id || e.target === a.id; });
+      var ids = {}; ids[a.id] = 1; es.forEach(function (e) { ids[e.source] = 1; ids[e.target] = 1; });
+      sc = { mode: 'detail', found: true, title: focus.title, focus_id: a.id, focus: focus, memories: mem.filter(function (x) { return ids[x.id]; }), edges: es, type_counts: {}, summary: 'detail ' + a.id };
+    } else if (n === 'mind_explorer_boost') { sc = a.id % 5 === 0 ? { ok: false, error: 'This memory is not yours to change' } : { ok: true, id: a.id, replaced_id: null, memory: Object.assign({}, mem[a.id - 1], { importance: a.importance }) }; }
+    else if (n === 'mind_explorer_archive') sc = { ok: true, id: a.id };
+    else if (n === 'mind_explorer_remember') { var nm = { id: 99, title: a.title, content: a.content, type: a.memory_type, importance: a.importance, tags: String(a.tags || '').split(','), created_at: '2026-12-07T00:00:00Z', origin: 'saved', via: 'mind_explorer', source: {}, workspace_row: true }; mem.push(nm); sc = { ok: true, id: 99, memory: nm }; }
+    else if (n === 'mind_explorer_search') sc = Object.assign({}, overview, { mode: 'search', filters: a, memories: mem.filter(function (x) { return (!a.memory_type || x.type === a.memory_type) && (!a.query || x.title.indexOf(a.query) >= 0); }), title: 'Search' });
+    else sc = overview;
+    window.log.push('call ' + n + ' ' + JSON.stringify(a));
+    setTimeout(function () { send({ id: m.id, result: { content: [{ type: 'text', text: 'x' }], structuredContent: sc, isError: false } }); }, 30);
+  } else if (m.method === 'ui/message') {
+    window.lastMessage = m.params;
+    if (refuseMessage) send({ id: m.id, error: { code: -32000, message: 'PortableMind does not support that request.' } }); else send({ id: m.id, result: {} });
+  } else if (m.method === 'ui/open-link') send({ id: m.id, error: { code: -32000, message: 'Not opened.' } });
+  else if (m.method === 'ui/notifications/size-changed') { window.lastSize = m.params; }
+});
+</script></body></html>
